@@ -19,9 +19,12 @@
   const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
 
   const view = $('#view');
+  /* settings.glass: Liquid glass look (js/glass.js), on by default; saved with the other settings, so it's in backups */
+  const defaultSettings = () => ({ autoArt: true, autoLyrics: true, httpsOnly: !isAndroid, glass: true });
+  const applyGlass = () => { if (window.TempoGlass) window.TempoGlass.setEnabled(S.settings.glass !== false); };
   const S = {
     tab: 'songs', stack: [], q: '', songFilter: 'all', songSort: 'title', listIds: [], listName: '',
-    settings: { autoArt: true, autoLyrics: true, httpsOnly: !isAndroid },
+    settings: defaultSettings(),
     radio: { mode: 'top', results: null, country: '', countryName: '', state: '', countries: null, states: null, query: '', loading: false, error: '' },
     lyricsOn: false, from: 'Your library', overlays: [], installEvt: null, renderLimit: 150
   };
@@ -741,6 +744,7 @@
       <button data-s="restore">${svg('upload')}<span>Restore from backup<small>Replaces the library on this device</small></span></button>
       ${S.installEvt ? `<button data-s="install">${svg('install')}<span>Install app<small>Add ${esc(cfg.name)} to your home screen</small></span></button>` : ''}
       <div class="sep"></div></div>
+      ${sw('glass', S.settings.glass !== false, 'Liquid glass', window.TempoGlass && window.TempoGlass.svg() ? 'Glass bars, sheets and controls that bend light at their edges' : 'Frosted glass bars, sheets and controls')}
       ${sw('autoArt', S.settings.autoArt, 'Album art from the web', 'Fills in missing covers from iTunes Search')}
       ${sw('autoLyrics', S.settings.autoLyrics, 'Lyrics from LRCLIB', 'Fetches synced lyrics when you open the lyrics view')}
       ${isAndroid ? '' : sw('httpsOnly', S.settings.httpsOnly, 'Secure radio streams only', 'Browsers block http streams on https pages')}
@@ -752,6 +756,7 @@
         const k = e.target.dataset.set; if (!k) return;
         S.settings[k] = e.target.checked; DB.kvSet('settings', S.settings);
         if (k === 'httpsOnly') { S.radio.results = null; if (S.tab === 'radio') radioLoad(); }
+        if (k === 'glass') applyGlass();
       });
       el.addEventListener('click', async (e) => {
         const b = e.target.closest('[data-s]'); if (!b) return;
@@ -770,7 +775,7 @@
         }
         if (a === 'wipe') {
           if (await confirmDlg('Clear everything?', 'All songs, playlists, favorites and stats will be deleted from this device. Make a backup first if you want to keep them.', 'Delete all', true)) {
-            P.pause(); P.dropSongs(L.list().map(s => s.id)); await DB.wipe(); await L.load(); S.settings = { autoArt: true, autoLyrics: true, httpsOnly: !isAndroid };
+            P.pause(); P.dropSongs(L.list().map(s => s.id)); await DB.wipe(); await L.load(); S.settings = defaultSettings(); applyGlass();
             R.favs = []; render(); syncMini(); toast('Library cleared');
           }
         }
@@ -1011,9 +1016,10 @@
   /* ============ boot ============ */
   async function loadSettings() {
     const s = await DB.kvGet('settings', null);
-    S.settings = Object.assign({ autoArt: true, autoLyrics: true, httpsOnly: !isAndroid }, s || {});
+    S.settings = Object.assign(defaultSettings(), s || {});
     if (isAndroid) S.settings.httpsOnly = false;
     S.radio.country = await DB.kvGet('radioCountry', '');
+    applyGlass();
   }
   async function boot() {
     $$('.appName').forEach(el => { el.textContent = cfg.name; });
