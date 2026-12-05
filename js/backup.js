@@ -1,5 +1,6 @@
 /* Backup / restore the whole library (songs, audio, covers, playlists, favorites,
-   settings, EQ, stats, history, lyrics, radio favorites) as one .zip. */
+   settings, EQ, stats, history, lyrics, radio favorites) as one .zip.
+   Songs from the phone's own music (source 'phone') are stored as references only. */
 (function () {
   'use strict';
   const DB = window.TempoDB, L = window.TempoLibrary, Zip = window.TempoZip;
@@ -17,14 +18,15 @@
     });
     const songIndex = [];
     for (const s of songs) {
-      const a = await DB.get('audio', s.id);
       const rec = Object.assign({}, s);
+      if (s.source === 'phone') { rec.phoneRef = true; songIndex.push(rec); continue; } /* a reference: the file stays on the phone */
+      const a = await DB.get('audio', s.id);
       if (a && a.blob) { rec.file = 'audio/' + s.id + '.' + ext(a.blob.type || s.type, s.fileName); entries.push({ name: rec.file, data: a.blob }); }
       songIndex.push(rec);
     }
     const meta = {
       app: cfg.name, format: 'tempo-backup', formatVersion: 1, appVersion: cfg.version, exportedAt: new Date().toISOString(),
-      counts: { songs: songs.length, playlists: playlists.length, history: history.length }
+      counts: { songs: songs.length, phoneSongs: songs.filter(s => s.source === 'phone').length, playlists: playlists.length, history: history.length }
     };
     const data = { songs: songIndex, covers: coverIndex, playlists, kv: kv.filter(x => x.k !== 'session'), history, lyrics };
     entries.unshift({ name: 'backup.json', data: JSON.stringify(meta, null, 2) }, { name: 'library.json', data: JSON.stringify(data) });
@@ -50,10 +52,13 @@
       await DB.put('covers', rec);
       if (onProgress) onProgress(++done, total);
     }
-    let missing = 0;
+    let missing = 0, phone = 0;
     for (const s of data.songs || []) {
       const file = s.file; delete s.file;
-      if (file && byName.has(file)) {
+      if (s.source === 'phone') {
+        /* phone song reference: kept with its stats and playlist places; the next phone scan re-links it */
+        delete s.phoneRef; await DB.put('songs', s); phone++;
+      } else if (file && byName.has(file)) {
         const b = await byName.get(file).getBlob(s.type || 'audio/mpeg');
         await DB.put('audio', { id: s.id, blob: b });
         await DB.put('songs', s);
@@ -65,7 +70,7 @@
     if (data.history) await DB.putMany('history', data.history);
     if (data.lyrics) await DB.putMany('lyrics', data.lyrics);
     await L.load();
-    return { songs: (data.songs || []).length - missing, missing, playlists: (data.playlists || []).length };
+    return { songs: (data.songs || []).length - missing - phone, missing, phone, playlists: (data.playlists || []).length };
   }
 
   window.TempoBackup = { create, restore };

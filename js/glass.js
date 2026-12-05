@@ -141,7 +141,12 @@
   }
   function wanted() {
     const np = isOpen('#np'), cover = np || isOpen('#wrapped'), out = [];
+    /* with the WebGL lenses (js/lens.js) on, the controls refract the backdrop there; SVG filters stay only for
+       sheets/dialogs over content, and not at all in the Android WebView (which may not draw them) */
+    const lens = H.classList.contains('lg-lens');
+    if (lens && ANDROID) return out;
     for (const s of SURF) {
+      if (lens && s.ctx !== 'ov') continue;
       if (s.ctx === 'np' && !np) continue;
       if (s.ctx === 'base' && cover) continue;
       let els = Array.from(document.querySelectorAll(s.sel));
@@ -240,6 +245,7 @@
       if (tabs) requestAnimationFrame(placeDrop);
       soon();
     });
+    new MutationObserver(soon).observe(H, { attributes: true, attributeFilter: ['class'] });   /* lg-lens / lg-solid */
     ['#layer', '#np', '#mini', '#wrapped', '#tabs'].forEach(sel => {
       const e = document.querySelector(sel); if (!e) return;
       mo.observe(e, sel === '#layer' ? { childList: true, subtree: true } : { attributes: true, attributeFilter: ['hidden', 'class'], subtree: sel === '#tabs' });

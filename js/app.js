@@ -3,6 +3,7 @@
   'use strict';
   const L = window.TempoLibrary, P = window.TempoPlayer, DB = window.TempoDB, I = window.TempoIcons;
   const R = window.TempoRadio, Lyr = window.TempoLyrics, Art = window.TempoArt, B = window.TempoBackup;
+  const Ph = window.TempoPhone, Out = window.TempoOutput;
   const cfg = window.TEMPO_CONFIG;
   const $ = (s, r) => (r || document).querySelector(s);
   const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
@@ -17,11 +18,27 @@
   const hue = (str) => parseInt(L.hash(String(str || '?')), 36) % 360;
   const initial = (s) => (String(s || '?').trim()[0] || '?').toUpperCase();
   const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
+  function ago(t) {
+    const m = Math.round((Date.now() - t) / 60000);
+    if (m < 1) return 'just now';
+    if (m < 60) return m + ' min ago';
+    const h = Math.round(m / 60);
+    return h < 24 ? h + ' h ago' : new Date(t).toLocaleDateString();
+  }
 
   const view = $('#view');
-  /* settings.glass: Liquid glass look (js/glass.js), on by default; saved with the other settings, so it's in backups */
-  const defaultSettings = () => ({ autoArt: true, autoLyrics: true, httpsOnly: !isAndroid, glass: true });
-  const applyGlass = () => { if (window.TempoGlass) window.TempoGlass.setEnabled(S.settings.glass !== false); };
+  /* settings.glass: Liquid glass look (js/glass.js), on by default; saved with the other settings, so it's in backups.
+     settings.phoneAutoScan: rescan the phone's music on launch / when it changes (Android app, once access is given) */
+  /* settings.reduceTransparency: more solid panels + darker backdrop (defaults to the system's Reduce transparency) */
+  const prefersSolid = () => { try { return matchMedia('(prefers-reduced-transparency: reduce)').matches; } catch (e) { return false; } };
+  const defaultSettings = () => ({ autoArt: true, autoLyrics: true, httpsOnly: !isAndroid, glass: true, phoneAutoScan: true, reduceTransparency: prefersSolid() });
+  const applyGlass = () => {
+    const H = document.documentElement, solid = !!S.settings.reduceTransparency;
+    if (H.classList.contains('lg-solid') !== solid) H.classList.toggle('lg-solid', solid);
+    if (window.TempoGlass) window.TempoGlass.setEnabled(S.settings.glass !== false);
+  };
+  /* the picture behind the glass: the current cover (or station logo), a scenic default when nothing plays */
+  const setScene = (url, key) => { if (window.TempoLens) window.TempoLens.setScene(url || '', key || url || ''); else document.documentElement.style.setProperty('--scene-url', url ? `url("${url}")` : 'none'); };
   const S = {
     tab: 'songs', stack: [], q: '', songFilter: 'all', songSort: 'title', listIds: [], listName: '',
     settings: defaultSettings(),
@@ -163,8 +180,9 @@
     const eqb = cur ? '<span class="eqbars"><i></i><i></i><i></i></span>' : '';
     const lead = opts.num ? `<span class="num">${s.track || '–'}</span>` : artHTML(s);
     const fav = L.isFav(s.id) ? svg('heart', 'fav') : '';
-    return `<div class="row${cur ? ' cur' : ''}${cur && P.au.paused ? ' paused' : ''}" data-song="${s.id}" data-pos="${opts.pos}">${lead}
-      <div class="tx"><div class="t1">${eqb}${esc(s.title)}</div><div class="t2">${opts.sub !== undefined ? esc(opts.sub) : esc(s.artist) + (s.album && !opts.noAlbum ? ' · ' + esc(s.album) : '')}</div></div>
+    const src = s.source === 'phone' ? svg('phone', 'src') : '';
+    return `<div class="row${cur ? ' cur' : ''}${cur && P.au.paused ? ' paused' : ''}" data-song="${s.id}" data-pos="${opts.pos}"${s.source === 'phone' ? ' data-src="phone"' : ''}>${lead}
+      <div class="tx"><div class="t1">${eqb}${esc(s.title)}</div><div class="t2">${src}${opts.sub !== undefined ? esc(opts.sub) : esc(s.artist) + (s.album && !opts.noAlbum ? ' · ' + esc(s.album) : '')}</div></div>
       ${fav}<span class="dur">${fmt(s.duration)}</span>
       <button class="ib sm" data-act="songMenu" data-id="${s.id}" aria-label="More options">${svg('more')}</button></div>`;
   }
@@ -197,16 +215,18 @@
   function emptyLibrary() {
     return `<div class="empty glass">
       <div class="hero">${svg('note')}</div>
-      <h2>Welcome to ${esc(cfg.name)}</h2>
+      <h2>Welcome to ${esc(cfg.name)}</h2>${Ph.scanning ? '<p class="note">Looking for music on this phone…</p>' : ''}
       <p>Add songs from this device to start listening. They stay private and work offline. Tags, cover art, lyrics and stats are handled for you.</p>
       <div class="btns"><button class="btn pri" data-act="addSongs">${svg('add')}Add songs</button>
+      ${Ph.supported() && Ph.permission() !== 'granted' ? `<button class="btn" data-act="phoneAllow">${svg('phoneMusic')}Use music on this phone</button>` : ''}
       <button class="btn" data-act="restore">${svg('upload')}Restore backup</button>
       <button class="btn" data-act="goRadio">${svg('radio')}Try radio</button></div></div>`;
   }
 
   function renderSongs() {
     if (!L.songs.size) return setView(emptyLibrary());
-    let arr = S.songFilter === 'fav' ? L.list().filter(s => L.isFav(s.id)) : L.list();
+    if (S.songFilter === 'phone' && !Ph.count()) S.songFilter = 'all';
+    let arr = S.songFilter === 'fav' ? L.list().filter(s => L.isFav(s.id)) : S.songFilter === 'phone' ? L.list().filter(s => s.source === 'phone') : L.list();
     arr = filterSongs(arr);
     const by = {
       title: (a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: 'base' }),
@@ -218,10 +238,10 @@
     const chip = (k, v, label) => `<button class="chip${S[k] === v ? ' on' : ''}" data-act="set" data-k="${k}" data-v="${v}">${label}</button>`;
     const total = arr.reduce((a, s) => a + (s.duration || 0), 0);
     setView(`<div class="hrow"><h1>${S.q ? 'Results' : 'Songs'}</h1><span class="count">${plural(arr.length, 'song')} · ${fmt(total)}</span></div>
-      <div class="chips">${chip('songFilter', 'all', 'All')}${chip('songFilter', 'fav', svg('heart') + 'Favorites')}<span style="width:8px;flex:none"></span>
+      <div class="chips">${chip('songFilter', 'all', 'All')}${chip('songFilter', 'fav', svg('heart') + 'Favorites')}${Ph.count() ? chip('songFilter', 'phone', svg('phone') + 'On this phone') : ''}<span style="width:8px;flex:none"></span>
       ${chip('songSort', 'title', 'A–Z')}${chip('songSort', 'artist', 'Artist')}${chip('songSort', 'added', 'Recently added')}${chip('songSort', 'plays', 'Most played')}</div>
       ${arr.length ? `<div class="btns" style="margin:0 2px 10px"><button class="btn pri" data-act="playAll">${svg('play')}Play</button><button class="btn" data-act="shuffleAll">${svg('shuffle')}Shuffle</button></div>` : ''}
-      ${arr.length ? songList(arr, S.songFilter === 'fav' ? 'Favorites' : 'Songs') : `<p class="muted" style="padding:20px 6px">${S.songFilter === 'fav' ? 'No favorites yet. Tap the heart on a song you love.' : 'Nothing matches “' + esc(S.q) + '”.'}</p>`}`);
+      ${arr.length ? songList(arr, S.songFilter === 'fav' ? 'Favorites' : S.songFilter === 'phone' ? 'On this phone' : 'Songs') : `<p class="muted" style="padding:20px 6px">${S.songFilter === 'fav' ? 'No favorites yet. Tap the heart on a song you love.' : 'Nothing matches “' + esc(S.q) + '”.'}</p>`}`);
   }
 
   function renderAlbums() {
@@ -255,7 +275,7 @@
       <div class="hrow"><h1 style="font-size:18px">Your playlists</h1><span class="count">${mine.length}</span></div>
       ${mine.length ? `<div class="list">${mine.map(p => {
         const first = L.songs.get(p.songIds.find(id => L.songs.get(id) && L.songs.get(id).coverId) || p.songIds[0]);
-        return `<div class="row" data-act="openPlaylist" data-id="${p.id}">${first ? artHTML(first, '', p.name) : `<div class="art" style="--h:${hue(p.name)}">${svg('queue')}</div>`}<div class="tx"><div class="t1">${esc(p.name)}</div><div class="t2">${plural(p.songIds.length, 'song')}</div></div>${svg('next2')}</div>`;
+        return `<div class="row" data-act="openPlaylist" data-id="${p.id}">${first ? artHTML(first, '', p.name) : `<div class="art" style="--h:${hue(p.name)}">${svg('queue')}</div>`}<div class="tx"><div class="t1">${esc(p.name)}</div><div class="t2">${plural(p.songIds.filter(id => L.songs.has(id)).length, 'song')}</div></div>${svg('next2')}</div>`;
       }).join('')}</div>` : '<p class="muted small" style="padding:0 4px">Make a playlist, or add songs to one from any song’s ⋮ menu.</p>'}`);
   }
 
@@ -388,6 +408,7 @@
       res = await L.addFiles(files, (d, t, name) => pd.set(d, t, name ? `Reading ${d + 1} of ${t}: ${name}` : 'Done'));
     } catch (e) { pd.close(); toast('Couldn’t add songs: ' + (e.message || e)); return; }
     pd.close();
+    if (res.added.length && Ph.supported()) { try { await Ph.dedupe(); } catch (e) { } }
     const parts = [];
     if (res.added.length) parts.push(`Added ${plural(res.added.length, 'song')}`);
     if (res.skipped.length) parts.push(`${res.skipped.length} already in library`);
@@ -418,7 +439,12 @@
       if (i > 0) items.push({ icon: 'up', label: 'Move up', fn: async () => { p.songIds.splice(i, 1); p.songIds.splice(i - 1, 0, id); await L.savePlaylist(p); render(); } });
       if (i < p.songIds.length - 1) items.push({ icon: 'dn', label: 'Move down', fn: async () => { p.songIds.splice(i, 1); p.songIds.splice(i + 1, 0, id); await L.savePlaylist(p); render(); } });
     }
-    items.push({ icon: 'trash', label: 'Delete from library', danger: true, fn: async () => {
+    if (s.source === 'phone') items.push({ icon: 'trash', label: 'Hide from library', sub: 'The file stays on your phone', danger: true, fn: async () => {
+      if (await confirmDlg('Hide song?', `“${s.title}” won’t show in ${cfg.name}. The file stays on your phone, and you can bring it back from Settings.`, 'Hide', true)) {
+        P.dropSongs([id]); await Ph.hide([id]); toast('Hidden from your library'); render(); syncMini(); updateNP();
+      }
+    } });
+    else items.push({ icon: 'trash', label: 'Delete from library', danger: true, fn: async () => {
       if (await confirmDlg('Delete song?', `“${s.title}” will be removed from ${cfg.name} on this device.`, 'Delete', true)) {
         P.dropSongs([id]); await L.remove([id]); toast('Deleted'); render(); syncMini(); updateNP();
       }
@@ -447,7 +473,8 @@
   function songInfo(id) {
     const s = L.songs.get(id); if (!s) return;
     const rows = [['Title', s.title], ['Artist', s.artist], ['Album', s.album || '—'], ['Year', s.year || '—'], ['Genre', s.genre || '—'], ['Track', s.track || '—'], ['Length', fmt(s.duration)],
-      ['File', s.fileName], ['Size', (s.size / 1048576).toFixed(1) + ' MB'], ['Type', s.type], ['Plays', s.plays || 0], ['Listened', Math.round((s.msPlayed || 0) / 60000) + ' min'],
+      ['Source', s.source === 'phone' ? 'Music on this phone (plays from the phone, not copied)' : 'Imported into ' + cfg.name],
+      ['File', s.fileName], ['Size', s.size ? (s.size / 1048576).toFixed(1) + ' MB' : '—'], ['Type', s.type], ['Plays', s.plays || 0], ['Listened', Math.round((s.msPlayed || 0) / 60000) + ' min'],
       ['Added', new Date(s.addedAt).toLocaleDateString()], ['Last played', s.lastPlayed ? new Date(s.lastPlayed).toLocaleString() : '—']];
     sheet('Details', `<div style="padding:0 4px 12px">${rows.map(([k, v]) => `<div class="srow" style="min-height:36px"><span class="muted" style="width:96px">${k}</span><span class="tx" style="overflow-wrap:anywhere">${esc(v)}</span></div>`).join('')}</div>`);
   }
@@ -528,6 +555,7 @@
     $('#npTitle').textContent = s.title;
     $('#npArtist').textContent = s.artist + (s.album ? ' · ' + s.album : '');
     $('#npFrom').textContent = S.from || 'Your library';
+    paintTiles(s);
     const fav = L.isFav(s.id);
     $('#npFav').classList.toggle('on', fav); I.set($('#npFav svg'), fav ? 'heart' : 'heartO');
     const a = $('#npArt'); a.style.backgroundSize = ''; a.style.setProperty('--h', hue(s.album || s.title));
@@ -540,6 +568,13 @@
     if (lastNPId !== s.id) { lastNPId = s.id; tintFrom(url); if (S.lyricsOn && !np.hidden) loadLyrics(s); }
     syncModes(); syncPlayIcons();
   }
+
+  function paintTiles(s) {
+    $('#npTAlbum').textContent = s.album || (s.source === 'phone' ? 'On this phone' : 'Single');
+    const min = Math.round((s.msPlayed || 0) / 60000);
+    $('#npTPlays').textContent = (s.plays || 0) + (min ? ` · ${min} min` : '');
+  }
+  L.on((w) => { if (w === 'stats' && P.current && !np.hidden) paintTiles(P.current); });
 
   function tintFrom(url) {
     const root = document.documentElement;
@@ -734,6 +769,7 @@
     try { if (navigator.storage && navigator.storage.estimate) { const e = await navigator.storage.estimate(); usage = `${(e.usage / 1048576).toFixed(0)} MB used`; } } catch (e) { }
     const nSongs = L.songs.size, missingArt = L.list().filter(s => !s.coverId).length;
     const sw = (id, on, title, sub) => `<div class="srow"><div class="tx"><b>${title}</b><small>${sub}</small></div><label class="sw"><input type="checkbox" data-set="${id}" ${on ? 'checked' : ''}><i></i></label></div>`;
+    const hiddenPhone = Ph.supported() ? await Ph.hiddenCount() : 0;
     const html = `<div class="menu">
       <button data-s="add">${svg('add')}<span>Add songs<small>${plural(nSongs, 'song')} in your library${usage ? ' · ' + usage : ''}</small></span></button>
       <button data-s="art">${svg('image')}<span>Find missing album art<small>${missingArt ? plural(missingArt, 'song') + ' without art · uses iTunes Search' : 'Every song has art'}</small></span></button>
@@ -744,7 +780,9 @@
       <button data-s="restore">${svg('upload')}<span>Restore from backup<small>Replaces the library on this device</small></span></button>
       ${S.installEvt ? `<button data-s="install">${svg('install')}<span>Install app<small>Add ${esc(cfg.name)} to your home screen</small></span></button>` : ''}
       <div class="sep"></div></div>
+      <div class="phoneset">${phoneSettingsHTML(sw, hiddenPhone)}</div><div class="sep"></div>
       ${sw('glass', S.settings.glass !== false, 'Liquid glass', window.TempoGlass && window.TempoGlass.svg() ? 'Glass bars, sheets and controls that bend light at their edges' : 'Frosted glass bars, sheets and controls')}
+      ${sw('reduceTransparency', !!S.settings.reduceTransparency, 'Reduce transparency', 'More solid panels and a darker background for easier reading')}
       ${sw('autoArt', S.settings.autoArt, 'Album art from the web', 'Fills in missing covers from iTunes Search')}
       ${sw('autoLyrics', S.settings.autoLyrics, 'Lyrics from LRCLIB', 'Fetches synced lyrics when you open the lyrics view')}
       ${isAndroid ? '' : sw('httpsOnly', S.settings.httpsOnly, 'Secure radio streams only', 'Browsers block http streams on https pages')}
@@ -756,12 +794,16 @@
         const k = e.target.dataset.set; if (!k) return;
         S.settings[k] = e.target.checked; DB.kvSet('settings', S.settings);
         if (k === 'httpsOnly') { S.radio.results = null; if (S.tab === 'radio') radioLoad(); }
-        if (k === 'glass') applyGlass();
+        if (k === 'glass' || k === 'reduceTransparency') applyGlass();
+        if (k === 'phoneAutoScan') { Ph.watch(e.target.checked); if (e.target.checked) phoneScan({ quiet: true }); }
       });
       el.addEventListener('click', async (e) => {
         const b = e.target.closest('[data-s]'); if (!b) return;
         const a = b.dataset.s; rec.close();
         if (a === 'add') pickAudio();
+        if (a === 'phoneScan') phoneScan();
+        if (a === 'phoneAllow') phoneAllow();
+        if (a === 'phoneUnhide') { toast('Bringing hidden songs back…'); Ph.unhideAll().then(() => { render(); toast('Hidden phone songs are back'); }).catch(() => { }); }
         if (a === 'eq') eqSheet();
         if (a === 'wrapped') openWrapped();
         if (a === 'backup') doBackup();
@@ -812,7 +854,9 @@
       const r = await B.restore(file, (d, t) => pd.set(d, t, `Restoring ${d} of ${t}`));
       await loadSettings(); await R.loadFavs(); await P.restore();
       pd.close(); S.stack = []; render(); syncMini();
-      toast(`Restored ${plural(r.songs, 'song')} and ${plural(r.playlists, 'playlist')}${r.missing ? ` (${r.missing} missing audio)` : ''}`, 4000);
+      toast(`Restored ${plural(r.songs, 'song')} and ${plural(r.playlists, 'playlist')}${r.phone ? ` · ${plural(r.phone, 'phone song')} linked` : ''}${r.missing ? ` (${r.missing} missing audio)` : ''}`, 4000);
+      /* phone songs come back as references: a scan re-links them to the files on this phone */
+      if (r.phone && Ph.supported() && Ph.permission() === 'granted') phoneScan({ quiet: true });
     } catch (e) { pd.close(); toast('Restore failed: ' + (e.message || e), 5000); }
   }
 
@@ -850,7 +894,7 @@
     const mini = $('#mini');
     const radio = R.active();
     const s = P.current;
-    if (!radio && !s) { mini.hidden = true; document.body.classList.remove('has-mini'); closeNP(); return; }
+    if (!radio && !s) { mini.hidden = true; document.body.classList.remove('has-mini'); closeNP(); setScene(''); return; }
     mini.hidden = false; document.body.classList.add('has-mini');
     const a = $('#mArt');
     if (radio) {
@@ -860,13 +904,16 @@
       const logo = st.logo && /^https:/i.test(st.logo) ? st.logo : '';
       a.style.setProperty('--h', hue(st.name)); a.innerHTML = `<span>${esc(initial(st.name))}</span>`;
       a.style.backgroundImage = logo ? `url("${logo}")` : ''; a.classList.toggle('has', !!logo);
+      setScene(logo, 'radio:' + st.id);
       $('#mPrev').hidden = true; $('#mNext').hidden = true; $('.mprog i').style.width = '0';
     } else {
       $('#mTitle').textContent = s.title; $('#mSub').textContent = s.artist;
       $('#mPrev').hidden = false; $('#mNext').hidden = false;
       a.style.setProperty('--h', hue(s.album || s.title)); a.innerHTML = `<span>${esc(initial(s.album || s.title))}</span>`;
       const url = await L.coverUrl(s);
+      if (P.current !== s) return;
       a.style.backgroundImage = url ? `url("${url}")` : ''; a.classList.toggle('has', !!url);
+      setScene(url, url ? 'song:' + (s.coverId || s.id) + ':' + url : '');
     }
     syncPlayIcons();
   }
@@ -888,6 +935,8 @@
     const a = actEl.dataset.act, d = actEl.dataset;
     switch (a) {
       case 'addSongs': pickAudio(); break;
+      case 'phoneAllow': phoneAllow(); break;
+      case 'output': if (!Out.openSwitcher() && Out.current) toast(Out.label()); break;
       case 'restore': $('#pickZip').click(); break;
       case 'goRadio': go('radio'); break;
       case 'settings': settingsSheet(); break;
@@ -1028,6 +1077,8 @@
     await Promise.all([L.load(), loadSettings(), R.loadFavs()]);
     await P.restore();
     render(); syncMini(); syncModes();
+    Out.init(); paintOutput();
+    phoneBoot();
     if (!isAndroid) { try { history.replaceState({ t: 0 }, ''); history.pushState({ t: 1 }, ''); } catch (e) { } }
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => { });
     if ('serviceWorker' in navigator && !isAndroid && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => { });
@@ -1036,6 +1087,119 @@
   }
   window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); S.installEvt = e; });
 
-  window.TempoApp = { S, render, go, back, openNP, closeNP, toast, openWrapped, settingsSheet, eqSheet, queueSheet, doBackup, doRestore, addSongs, isAndroid, ready: null };
+  /* ============ music on the phone (Android app) ============ */
+  function phoneSettingsHTML(sw, hidden) {
+    const head = (sub, btn) => `<div class="srow"><span class="sic">${svg('phoneMusic')}</span><div class="tx"><b>Phone music</b><small>${sub}</small></div>${btn || ''}</div>`;
+    if (!Ph.supported()) return head('Available in the Android app');
+    const st = Ph.permission();
+    if (st !== 'granted') {
+      return head(st === 'blocked' ? `Music access is off for ${esc(cfg.name)}` : 'Play the songs already on this phone',
+        `<button class="btn sm pri" data-s="phoneAllow">${st === 'blocked' ? 'Open settings' : 'Allow'}</button>`);
+    }
+    const when = Ph.scanning ? 'scanning…' : Ph.lastScan ? 'scanned ' + ago(Ph.lastScan) : 'not scanned yet';
+    return head(`${plural(Ph.count(), 'song')} on this phone · ${when}${hidden ? ` · ${hidden} hidden` : ''}`, `<button class="btn sm" data-s="phoneScan">${svg('refresh')}Scan now</button>`) +
+      sw('phoneAutoScan', S.settings.phoneAutoScan !== false, 'Auto-scan on launch', 'Picks up songs added to or removed from this phone') +
+      (hidden ? `<div class="menu"><button data-s="phoneUnhide">${svg('history')}<span>Show hidden phone songs again<small>${plural(hidden, 'song')} hidden from your library</small></span></button></div>` : '');
+  }
+
+  async function phoneScan(opts) {
+    opts = opts || {};
+    if (!Ph.supported()) return null;
+    if (Ph.permission() !== 'granted') { if (!opts.quiet) phoneAllow(); return null; }
+    if (!opts.quiet) toast('Looking for music on this phone…', 15000);
+    if (!L.songs.size) render();
+    try {
+      const r = await Ph.scan();
+      if (!r) return null;
+      if (!opts.quiet || r.added || r.removed) {
+        const parts = [];
+        if (r.added) parts.push(`Added ${plural(r.added, 'song')} from this phone`);
+        if (r.removed) parts.push(`${plural(r.removed, 'song')} no longer on the phone`);
+        toast(parts.join(' · ') || `${plural(r.total, 'song')} on this phone · up to date`);
+      }
+      render(); syncMini();
+      return r;
+    } catch (e) {
+      if (!opts.quiet) toast(e && e.message === 'permission' ? 'Music access is off' : 'Couldn’t read the music on this phone');
+      render();
+      return null;
+    }
+  }
+
+  async function phoneAllow() {
+    const st = Ph.permission();
+    if (st === 'unsupported') return;
+    if (st === 'granted') { await phoneScan(); return; }
+    if (st === 'blocked') {
+      if (await confirmDlg('Music access is off', `Turn on “Music and audio” for ${cfg.name} in its app settings, then come back.`, 'Open settings')) Ph.openSettings();
+      return;
+    }
+    const res = await Ph.request();
+    if (res === 'granted') {
+      S.settings.phoneAutoScan = true; DB.kvSet('settings', S.settings);
+      Ph.watch(true);
+      await phoneScan();
+    } else {
+      toast(res === 'blocked' ? 'Music access is off. You can turn it on in Settings.' : 'No problem. You can turn this on in Settings anytime.', 3500);
+      render();
+    }
+  }
+
+  async function phoneFirstRun() {
+    if (Ph.permission() !== 'prompt' || await DB.kvGet('phoneAsked', false)) return;
+    await DB.kvSet('phoneAsked', true);
+    const v = await dialog('Play the music on your phone?', `<div class="phero">${svg('phoneMusic')}</div>
+      <p>${esc(cfg.name)} can list the songs already on this phone and play them right where they are. Nothing is copied or uploaded, and new songs show up by themselves.</p>`,
+      [{ label: 'Not now', value: false }, { label: 'Allow access', value: true, cls: 'pri' }]);
+    if (v) await phoneAllow();
+  }
+
+  async function phoneBoot() {
+    if (!Ph.supported()) return;
+    await Ph.init();
+    const st = Ph.permission();
+    if (st === 'granted') {
+      const auto = S.settings.phoneAutoScan !== false;
+      Ph.watch(auto);
+      if (auto || !Ph.lastScan) phoneScan({ quiet: true });
+    } else {
+      if (Ph.count()) await Ph.forget();
+      await phoneFirstRun();
+    }
+  }
+  /* the phone's music changed while the app runs (MediaStore observer) */
+  function phoneChanged() {
+    if (Ph.permission() === 'granted' && S.settings.phoneAutoScan !== false) phoneScan({ quiet: true });
+  }
+  /* back from the system settings: access may have been given or taken away */
+  function phoneResume(perm) {
+    if (!Ph.supported()) return;
+    if (perm === 'granted') { if (!Ph.scanning && S.settings.phoneAutoScan !== false && (!Ph.count() || Date.now() - Ph.lastScan > 60000)) { Ph.watch(true); phoneScan({ quiet: true }); } }
+    else if (Ph.count()) Ph.forget().then(() => { render(); syncMini(); });
+  }
+  Ph.on((t) => { if ((t === 'scan' || t === 'scanned') && !L.songs.size && !S.stack.length && S.tab === 'songs') render(); });
+
+  /* ============ output device pill (Now Playing + mini player) ============ */
+  function paintOutput() {
+    const o = Out.current, btn = $('#npOut'), mo = $('#mOut');
+    if (!o) { btn.hidden = true; mo.hidden = true; return; }
+    btn.hidden = false;
+    I.set($('svg', btn), Out.icon(o));
+    $('span', btn).textContent = Out.label(o);
+    btn.classList.toggle('static', !Out.canSwitch());
+    btn.setAttribute('aria-label', Out.label(o) + (Out.canSwitch() ? '. Choose where to play' : ''));
+    btn.dataset.type = o.type;
+    /* the mini player names only an external output; "Phone speaker" there is just noise */
+    const show = o.type !== 'speaker';
+    mo.hidden = !show;
+    mo.innerHTML = show ? svg(Out.icon(o)) + '<em>' + esc(o.name) + '</em>' : '';
+  }
+  Out.on((o, prev) => {
+    paintOutput();
+    const playing = R.active() ? !R.audio.paused : (P.current && !P.au.paused);
+    if (prev && o && playing && Out.native) toast(Out.label(o));
+  });
+
+  window.TempoApp = { S, render, go, back, openNP, closeNP, toast, openWrapped, settingsSheet, eqSheet, queueSheet, doBackup, doRestore, addSongs, isAndroid, phoneScan, phoneAllow, phoneChanged, phoneResume, paintOutput, ready: null };
   window.TempoApp.ready = boot().catch(e => { console.error(e); view.innerHTML = `<div class="empty glass"><h2>Couldn’t open your library</h2><p>${esc(e.message || e)}</p></div>`; });
 })();

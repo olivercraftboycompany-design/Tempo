@@ -93,14 +93,22 @@
     const s = song(id);
     if (!s) { P.queue.splice(i, 1); return loadIndex(Math.min(i, P.queue.length - 1), autoplay); }
     const tok = ++loadToken;
-    const blob = await L.getAudioBlob(id);
-    if (tok !== loadToken) return false;
-    if (!blob) { emit('error'); return false; }
-    if (objUrl) URL.revokeObjectURL(objUrl);
-    objUrl = URL.createObjectURL(blob);
+    let src;
+    if (s.source === 'phone') {
+      /* music on the phone streams from the app's /media/ path (Range requests, nothing copied) */
+      src = window.TempoPhone ? window.TempoPhone.urlFor(s) : '';
+      if (!src) { emit('error'); return false; }
+      if (objUrl) { URL.revokeObjectURL(objUrl); objUrl = null; }
+    } else {
+      const blob = await L.getAudioBlob(id);
+      if (tok !== loadToken) return false;
+      if (!blob) { emit('error'); return false; }
+      if (objUrl) URL.revokeObjectURL(objUrl);
+      objUrl = src = URL.createObjectURL(blob);
+    }
     P.current = s;
     P.ab = { a: null, b: null };
-    au.src = objUrl;
+    au.src = src;
     if (startAt) { const set = () => { au.currentTime = startAt; au.removeEventListener('loadedmetadata', set); }; au.addEventListener('loadedmetadata', set); }
     listen.id = id; listen.ms = 0;
     emit('track');

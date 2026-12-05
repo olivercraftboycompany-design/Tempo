@@ -18,7 +18,9 @@
 
   L.load = async function () {
     const [songs, pls, favs] = await Promise.all([DB.all('songs'), DB.all('playlists'), DB.kvGet('favorites', [])]);
-    L.songs = new Map(songs.map(s => [s.id, s]));
+    /* phone songs (source 'phone') only exist inside the Android app; elsewhere they stay stored but hidden */
+    const phoneOK = !!(window.TempoPhone && window.TempoPhone.supported());
+    L.songs = new Map(songs.filter(s => phoneOK || s.source !== 'phone').map(s => [s.id, s]));
     L.playlists = new Map(pls.map(p => [p.id, p]));
     L.favorites = new Set(favs);
     L.coverUrls.forEach(u => { if (u.startsWith('blob:')) URL.revokeObjectURL(u); });
@@ -62,6 +64,7 @@
     const m = base.match(/^(?:\d{1,3}[\s.\-]+)?(.+?)\s+-\s+(.+)$/);
     return m ? { artist: m[1].trim(), title: m[2].trim() } : { title: base.replace(/^\d{1,3}[\s.\-]+/, '') };
   }
+  L.guessFromName = guessFromName;
 
   function lyricText(lyr) {
     if (!lyr) return '';
@@ -130,11 +133,13 @@
   }
   L.hash = hash;
 
+  L.isPhone = (s) => !!(s && s.source === 'phone');
   L.getAudioBlob = async (id) => { const r = await DB.get('audio', id); return r ? r.blob : null; };
 
   /* ---------- covers ---------- */
   L.coverUrl = async function (song) {
-    if (!song || !song.coverId) return '';
+    if (!song) return '';
+    if (!song.coverId) return song.source === 'phone' && window.TempoPhone ? window.TempoPhone.artUrl(song) : '';
     const cid = song.coverId;
     if (L.coverUrls.has(cid)) return L.coverUrls.get(cid);
     const r = await DB.get('covers', cid);

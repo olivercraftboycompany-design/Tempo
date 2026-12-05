@@ -22,6 +22,13 @@
       return true;
     },
     back() { return window.TempoApp ? window.TempoApp.back() : false; },
+    /* music on the phone */
+    onMusicPermission(state) { if (window.TempoPhone) window.TempoPhone._perm(state); },
+    onDeviceScan(ok, x) { if (window.TempoPhone) window.TempoPhone._scanDone(!!ok, x); },
+    onMusicChanged() { if (window.TempoApp && window.TempoApp.phoneChanged) window.TempoApp.phoneChanged(); },
+    onResume(perm) { if (window.TempoApp && window.TempoApp.phoneResume) window.TempoApp.phoneResume(perm); },
+    /* output device: {type, name, generic} */
+    onOutput(o) { if (window.TempoOutput) window.TempoOutput.set(typeof o === 'string' ? JSON.parse(o) : o, true); },
     insets(t, b, l, r) {
       const s = document.documentElement.style;
       s.setProperty('--sat', t + 'px'); s.setProperty('--sab', b + 'px');
