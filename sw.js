@@ -1,9 +1,9 @@
 /* Offline app shell. Bump VERSION when files change. */
-const VERSION = 'tempo-v1.0.0';
+const VERSION = 'tempo-v1.1.0';
 const SHELL = [
-  './', 'index.html', 'config.js', 'manifest.webmanifest', 'css/app.css',
+  './', 'index.html', 'config.js', 'manifest.webmanifest', 'css/app.css', 'css/glass.css',
   'vendor/jsmediatags.min.js', 'js/icons.js', 'js/db.js', 'js/zip.js', 'js/library.js', 'js/player.js',
-  'js/services.js', 'js/backup.js', 'js/seekbar.js', 'js/app.js', 'js/android.js',
+  'js/services.js', 'js/backup.js', 'js/seekbar.js', 'js/glass.js', 'js/app.js', 'js/android.js',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png'
 ];
 self.addEventListener('install', (e) => {
