@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<title>Tempo</title>
+<meta name="theme-color" content="#0b0c10">
+<meta name="color-scheme" content="dark">
+<meta name="description" content="A private music player for the songs on your device.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="icon" href="icons/icon-192.png" sizes="192x192">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="stylesheet" href="css/app.css">
+<script src="config.js"></script>
+</head>
+<body>
+<div class="bg" aria-hidden="true"><i class="blob b1"></i><i class="blob b2"></i><i class="blob b3"></i></div>
+
+<div id="app">
+  <header class="top">
+    <div class="brand"><img src="icons/icon.svg" alt=""><span class="appName"></span></div>
+    <label class="search"><svg class="ic" data-i="search"></svg><input id="q" type="search" placeholder="Search your music" autocomplete="off" enterkeyhint="search"><button class="ib sm clr" data-act="clearSearch" aria-label="Clear search" hidden><svg class="ic" data-i="close"></svg></button></label>
+    <button class="ib" data-act="wrapped" aria-label="Your stats" title="Wrapped"><svg class="ic" data-i="chart"></svg></button>
+    <button class="ib" data-act="settings" aria-label="Settings" title="Settings"><svg class="ic" data-i="settings"></svg></button>
+  </header>
+  <main id="view" tabindex="-1"></main>
+</div>
+
+<button class="fab" data-act="addSongs" aria-label="Add songs"><svg class="ic" data-i="add"></svg><span>Add songs</span></button>
+
+<div id="mini" hidden>
+  <div class="mprog"><i></i></div>
+  <div class="art sm" id="mArt" data-act="openNP"></div>
+  <div class="mtxt" data-act="openNP"><b id="mTitle"></b><span id="mSub"></span></div>
+  <button class="ib" data-act="prev" id="mPrev" aria-label="Previous"><svg class="ic" data-i="prev"></svg></button>
+  <button class="ib play" data-act="toggle" id="mPlay" aria-label="Play"><svg class="ic" data-i="play"></svg></button>
+  <button class="ib" data-act="next" id="mNext" aria-label="Next"><svg class="ic" data-i="next"></svg></button>
+</div>
+
+<nav id="tabs" aria-label="Sections">
+  <button data-tab="songs"><svg class="ic" data-i="note"></svg><span>Songs</span></button>
+  <button data-tab="albums"><svg class="ic" data-i="album"></svg><span>Albums</span></button>
+  <button data-tab="artists"><svg class="ic" data-i="person"></svg><span>Artists</span></button>
+  <button data-tab="playlists"><svg class="ic" data-i="queue"></svg><span>Playlists</span></button>
+  <button data-tab="radio"><svg class="ic" data-i="radio"></svg><span>Radio</span></button>
+</nav>
+
+<section id="np" class="full" hidden aria-label="Now playing">
+  <div class="np-bg"></div>
+  <header class="np-head">
+    <button class="ib" data-act="closeNP" aria-label="Close"><svg class="ic" data-i="down"></svg></button>
+    <div class="np-from"><small>Playing from</small><b id="npFrom">Your library</b></div>
+    <button class="ib" data-act="songMenuCur" aria-label="More"><svg class="ic" data-i="more"></svg></button>
+  </header>
+  <div class="np-stage">
+    <div class="art xl" id="npArt"></div>
+    <div class="np-lyrics" id="npLyrics" hidden></div>
+  </div>
+  <div class="np-meta">
+    <div class="np-tt"><h2 id="npTitle"></h2><p id="npArtist"></p></div>
+    <button class="ib" data-act="favCur" id="npFav" aria-label="Favorite"><svg class="ic" data-i="heartO"></svg></button>
+  </div>
+  <div class="np-seek">
+    <canvas id="seek" role="slider" tabindex="0" aria-label="Seek" aria-valuemin="0"></canvas>
+    <div class="times"><span id="tCur">0:00</span><span id="abInd"></span><span id="tDur">0:00</span></div>
+  </div>
+  <div class="np-ctl">
+    <button class="ib" data-act="back10" aria-label="Back 10 seconds"><svg class="ic" data-i="r10"></svg></button>
+    <button class="ib lg" data-act="prev" aria-label="Previous"><svg class="ic" data-i="prev"></svg></button>
+    <button class="playbig" data-act="toggle" id="npPlay" aria-label="Play"><svg class="ic" data-i="play"></svg></button>
+    <button class="ib lg" data-act="next" aria-label="Next"><svg class="ic" data-i="next"></svg></button>
+    <button class="ib" data-act="fwd10" aria-label="Forward 10 seconds"><svg class="ic" data-i="f10"></svg></button>
+  </div>
+  <div class="np-tools">
+    <button class="ib" data-act="shuffle" id="tShuffle" aria-label="Shuffle"><svg class="ic" data-i="shuffle"></svg></button>
+    <button class="ib" data-act="repeat" id="tRepeat" aria-label="Repeat"><svg class="ic" data-i="repeat"></svg></button>
+    <button class="ib" data-act="lyrics" id="tLyrics" aria-label="Lyrics"><svg class="ic" data-i="lyrics"></svg></button>
+    <button class="ib" data-act="eq" id="tEq" aria-label="Equalizer"><svg class="ic" data-i="eq"></svg></button>
+    <button class="ib" data-act="sleep" id="tSleep" aria-label="Sleep timer"><svg class="ic" data-i="timer"></svg></button>
+    <button class="ib txt" data-act="ab" id="tAB" aria-label="A-B loop">A·B</button>
+    <button class="ib" data-act="queue" aria-label="Queue"><svg class="ic" data-i="queue"></svg></button>
+  </div>
+</section>
+
+<section id="wrapped" class="full" hidden aria-label="Wrapped"></section>
+<div id="layer"></div>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<input type="file" id="pickAudio" accept="audio/*,.mp3,.m4a,.flac,.ogg,.opus,.wav,.aac" multiple hidden>
+<input type="file" id="pickZip" accept=".zip,application/zip" hidden>
+
+<script src="vendor/jsmediatags.min.js"></script>
+<script src="js/icons.js"></script>
+<script src="js/db.js"></script>
+<script src="js/zip.js"></script>
+<script src="js/library.js"></script>
+<script src="js/player.js"></script>
+<script src="js/services.js"></script>
+<script src="js/backup.js"></script>
+<script src="js/seekbar.js"></script>
+<script src="js/app.js"></script>
+<script src="js/android.js"></script>
+</body>
+</html>
