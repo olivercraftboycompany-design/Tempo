@@ -8,7 +8,7 @@ html.lg-on {
   --lg-bar: rgba(20, 21, 28, .40);      /* tab bar, mini player */
   --lg-sheet: rgba(20, 21, 28, .64);    /* sheets, dialogs */
   --lg-chip: rgba(255, 255, 255, .06);  /* small capsules and round buttons */
-  --lg-rim-hi: rgba(255, 255, 255, .55);
+  --lg-rim-hi: rgba(255, 255, 255, .78);
   --lg-rim-lo: rgba(255, 255, 255, .06);
 }
 /* Android WebView: same refraction, but a higher tint floor so text stays readable if a device skips the SVG backdrop */
@@ -66,7 +66,7 @@ html.lg-on .chip { position: relative; border: 0; background: var(--lg-chip); }
 html.lg-on .chip.on { background: color-mix(in srgb, var(--accent) 24%, rgba(255, 255, 255, .04)); }
 html.lg-on .glass { border: 0; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .14), inset 0 0 0 .5px rgba(255, 255, 255, .09); }
 /* specular rim: a 1px gradient ring, bright top-left, faint bottom-right (drawn on every glass surface) */
-html.lg-on :is(#tabs, #mini, .search, .top > .ib, .sheet, .dialog, .np-ctl, .np-tools, .np-head .ib, .chip, .lg-drop, .glass)::after {
+html.lg-on :is(#tabs, #mini, .search, .top > .ib, .sheet, .dialog, .np-ctl, .np-tools, .np-head .ib, .chip, .lg-drop, .glass, .np-card, .outpill, .backbar .ib, .sheet .sh .ib, .card2)::after {
   content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 2; padding: 1px;
   background: linear-gradient(135deg, var(--lg-rim-hi), var(--lg-rim-lo) 30%, transparent 50%, var(--lg-rim-lo) 70%, rgba(255, 255, 255, .26));
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
@@ -90,6 +90,133 @@ html.lg-on #np .np-head { gap: 8px; padding: 10px 12px 0; }
 html.lg-on #np .np-head .ib { position: relative; background: rgba(255, 255, 255, .07); }
 html.lg-on #np .playbig { margin: 0 4px; }
 
+
+
+/* =====================================================================================================
+   1.2.0 look ("Liquid glass x ufa"): a full-bleed photo behind everything (the current cover, large and soft,
+   under a gentle dark gradient; a scenic default when nothing plays), big milky glass cards with 32px corners,
+   a bright thin rim lit from the top left, nested tiles with the same rim, light thin type, squircle buttons.
+   Real glass (blur / lens) only on the floating controls layer; content tiles are tinted, never blurred.
+   ===================================================================================================== */
+html.lg-on {
+  --r-card: 32px; --r-tile: 22px;
+  --lg-card: linear-gradient(155deg, rgba(255, 255, 255, .17), rgba(255, 255, 255, .06) 55%, rgba(255, 255, 255, .10));
+  --lg-tile: rgba(255, 255, 255, .07);
+  --lg-tile-rim: inset 1px 1px 0 rgba(255, 255, 255, .30), inset -1px -1px 0 rgba(255, 255, 255, .05), inset 0 0 16px rgba(255, 255, 255, .035);
+  --lg-btn: linear-gradient(150deg, rgba(255, 255, 255, .22), rgba(255, 255, 255, .06) 60%, rgba(255, 255, 255, .10));
+  --scene-default: radial-gradient(70% 40% at 62% 50%, rgba(255, 214, 150, .45), rgba(255, 214, 150, 0)),
+    linear-gradient(to bottom, #2c3a55 0%, #6d7488 36%, #c9a26e 54%, #8f8a62 61%, #4b5a30 72%, #2c381c 86%, #1c2412 100%);
+}
+
+/* ---------- the backdrop: CSS version (no WebGL) ---------- */
+.bg .scene { display: none; }
+html.lg-on .bg .blob { display: none; }
+html.lg-on .bg .scene { display: block; position: absolute; inset: -8%; background-image: var(--scene-url, none), var(--scene-default);
+  background-size: cover, cover; background-position: center; filter: blur(22px) saturate(1.15); transform: scale(1.06); }
+html.lg-on .bg::after { content: ''; position: absolute; inset: 0; background: linear-gradient(to bottom, rgba(8, 9, 12, .22), rgba(8, 9, 12, .52) 55%, rgba(8, 9, 12, .70)); }
+
+/* ---------- the backdrop: WebGL version (js/lens.js draws photo + lenses into one canvas) ---------- */
+#lensbg { position: fixed; left: 0; top: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; display: block; }
+html.lens-np #lensbg { z-index: 19; }               /* under Now Playing (z 20), over the library */
+html.lg-lens .bg { display: none; }
+html.lg-lens.lens-np #np { background: transparent; }
+html.lg-lens #np .np-bg { display: none; }
+/* lensed Now Playing controls: the canvas is their glass (refraction, tint, rim, shadow); keep a faint crisp CSS rim */
+html.lg-lens #np :is(.np-ctl, .np-tools, .np-card, .outpill, .np-head .ib) {
+  background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; border-color: transparent;
+}
+html.lg-lens #np :is(.np-ctl, .np-tools, .np-card, .outpill, .np-head .ib)::after { opacity: .45; }
+html.lg-lens #np .np-card { background: rgba(8, 10, 14, .14); }   /* a little dim behind text */
+/* bars over the scrolling list: lens underneath, plus a normal blur so list text under them stays readable */
+html.lg-lens :is(#tabs, #mini, .top .search, .top > .ib) {
+  -webkit-backdrop-filter: blur(14px) saturate(1.35); backdrop-filter: blur(14px) saturate(1.35);
+}
+html.lg-lens :is(#tabs, #mini) { background: rgba(16, 18, 24, .26); }
+html.lg-lens .top { background: linear-gradient(to bottom, rgba(8, 9, 12, .55), rgba(8, 9, 12, .18) 70%, rgba(8, 9, 12, 0)); }
+
+/* ---------- big glass cards ---------- */
+html.lg-on :is(.sheet, .dialog) {
+  border-radius: var(--r-card); background: var(--lg-card), var(--lg-sheet);
+  -webkit-backdrop-filter: blur(34px) saturate(1.5); backdrop-filter: blur(34px) saturate(1.5);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22), inset 0 0 32px rgba(255, 255, 255, .05), 0 26px 54px -18px rgba(0, 0, 0, .62), 0 2px 8px rgba(0, 0, 0, .2);
+}
+html.lg-svg:not(.lg-android) :is(.sheet, .dialog).lg-live { background: var(--lg-card), rgba(20, 21, 28, .52); }
+html.lg-on :is(.empty.glass, .wr .card2) {
+  position: relative; border: 0; border-radius: var(--r-card); background: var(--lg-card), rgba(16, 18, 24, .34);
+  -webkit-backdrop-filter: blur(28px) saturate(1.4); backdrop-filter: blur(28px) saturate(1.4);
+  box-shadow: inset 0 0 30px rgba(255, 255, 255, .05), 0 22px 44px -20px rgba(0, 0, 0, .55);
+}
+html.lg-on #wrapped { background: transparent; isolation: isolate; }
+html.lg-on #wrapped::before { content: ''; position: fixed; inset: 0; z-index: -1; background: var(--scene-url, none) center / cover, var(--scene-default); filter: blur(26px) brightness(.55); transform: scale(1.1); }
+
+/* ---------- nested tiles (same rim, no blur of their own) ---------- */
+html.lg-on .sheet :is(.menu button, .srow), html.lg-on .sheet .list .row {
+  background: var(--lg-tile); border-radius: var(--r-tile); box-shadow: var(--lg-tile-rim); margin: 3px 0;
+}
+html.lg-on .sheet .srow { padding: 6px 12px; }
+html.lg-on .sheet .sep { background: transparent; margin: 3px 0; }
+html.lg-on .phoneset { padding: 0; }
+html.lg-on .phoneset .menu { margin: 0; }
+html.lg-on .srow .sic { border-radius: 14px; background: var(--lg-btn); box-shadow: var(--lg-tile-rim); color: var(--text); }
+html.lg-on #view .list { gap: 6px; }
+html.lg-on #view .row { background: rgba(255, 255, 255, .04); border-radius: var(--r-tile);
+  box-shadow: inset 1px 1px 0 rgba(255, 255, 255, .12), inset -1px -1px 0 rgba(255, 255, 255, .025); }
+html.lg-on #view .row.cur { background: color-mix(in srgb, var(--accent) 16%, rgba(255, 255, 255, .05)); }
+html.lg-on .grid .card { position: relative; padding: 8px 8px 12px; border-radius: 26px; background: var(--lg-tile); box-shadow: var(--lg-tile-rim); }
+html.lg-on .grid .card .art.card { border-radius: 19px; }
+html.lg-on .grid .card :is(.t1, .t2) { padding: 0 6px; }
+
+/* ---------- light, thin type ---------- */
+html.lg-on .hrow h1 { font-weight: 300; font-size: 34px; letter-spacing: -.015em; }
+html.lg-on .dhead h1 { font-weight: 300; font-size: 30px; }
+html.lg-on .empty h2, html.lg-on .wr .card2 h2 { font-weight: 300; }
+html.lg-on :is(.sheet .sh h3, .dialog h3) { font-weight: 400; font-size: 21px; }
+html.lg-on .brand { font-weight: 500; }
+html.lg-on .np-tt h2 { font-weight: 300; font-size: 30px; letter-spacing: -.01em; }
+html.lg-on .np-tt p { color: rgba(255, 255, 255, .64); }
+html.lg-on .np-from b { font-weight: 500; }
+html.lg-on .times { font-weight: 300; }
+html.lg-on .wr .big { font-weight: 200; font-size: 88px; line-height: 1; letter-spacing: -.045em; }
+html.lg-on .hrow .count, html.lg-on .row .dur { font-weight: 400; }
+
+/* ---------- squircle glass icon buttons (like the 4-dot button) ---------- */
+html.lg-on :is(.top > .ib, .np-head .ib, .backbar .ib) { position: relative; width: 48px; height: 48px; border-radius: 18px; background: var(--lg-btn); }
+html.lg-on .sheet .sh .ib { position: relative; border-radius: 14px; background: var(--lg-btn); }
+html.lg-on .backbar { margin: 0 0 6px; }
+
+/* ---------- Now Playing: the info card with tiles ---------- */
+html.lg-on .np-stage .art.xl { width: min(72vw, 36vh, 400px); height: min(72vw, 36vh, 400px); border-radius: var(--r-card); }
+html.lg-on #np .np-card {
+  position: relative; margin: 4px 16px 0; padding: 16px 4px 2px; border-radius: var(--r-card); background: var(--lg-card), rgba(16, 18, 24, .30);
+  -webkit-backdrop-filter: blur(var(--lg-blur)) saturate(1.5); backdrop-filter: blur(var(--lg-blur)) saturate(1.5);
+}
+html.lg-on #np .np-meta { padding: 0 16px; }
+html.lg-on .np-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 12px 14px 0; }
+.np-tiles .tile { position: relative; min-width: 0; padding: 9px 14px 10px; border-radius: var(--r-tile); background: var(--lg-tile); box-shadow: var(--lg-tile-rim); }
+.np-tiles small { display: flex; align-items: center; gap: 6px; color: rgba(255, 255, 255, .62); font-size: 12px; }
+.np-tiles small .ic { width: 15px; height: 15px; }
+.np-tiles b { display: block; margin-top: 2px; font-weight: 300; font-size: 19px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-height: 760px) { html.lg-on .np-tiles { display: none; } }
+html.lg-on #np .np-seek { padding: 2px 4px 0; }
+html.lg-on #np .outpill { position: relative; border: 0; background: var(--lg-chip); }
+@media (min-width: 900px) { html.lg-on #np .np-card { margin: 0 16px; } }
+
+/* ---------- Reduce transparency (Settings, or the system setting): solid panels, darker backdrop ---------- */
+html.lg-on.lg-solid { --lg-bar: rgba(22, 24, 30, .88); --lg-sheet: rgba(24, 26, 32, .96); --lg-chip: rgba(255, 255, 255, .13); --lg-tile: rgba(255, 255, 255, .10); }
+html.lg-on.lg-solid .bg::after { background: rgba(8, 9, 12, .80); }
+html.lg-on.lg-solid :is(#tabs, #mini, .empty.glass, .wr .card2, #np .np-card, #np .np-ctl, #np .np-tools, #np .outpill) { background: rgba(24, 26, 32, .88) !important; }
+html.lg-on.lg-solid #view .row { background: rgba(255, 255, 255, .07); }
+
 /* ---------- motion ---------- */
 html.lg-still .lg-drop { transition: opacity .2s; }
-@media (prefers-reduced-motion: reduce) { html.lg-on .lg-drop { transition: none; } }
+@media (prefers-reduced-motion: reduce) {
+  html.lg-on .lg-drop { transition: none; }
+  html.lg-on *, html.lg-on *::before, html.lg-on *::after { animation-duration: 0s !important; transition-duration: 0s !important; }
+}
+/* legibility over a bright photo */
+html.lg-on .search input::placeholder { color: rgba(255, 255, 255, .58); }
+html.lg-on #view .row.cur .t1 { color: var(--text); }
+html.lg-on #view .row.cur .eqbars i { background: var(--text); }
+html.lg-on .sheet .srow b { font-weight: 500; }
+html.lg-on :is(.hrow, .dhead, .np-meta, .wr) { text-shadow: 0 1px 12px rgba(0, 0, 0, .25); }
+html.lg-on .times, html.lg-on .np-from small { color: rgba(255, 255, 255, .72); }

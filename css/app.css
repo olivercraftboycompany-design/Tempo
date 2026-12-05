@@ -230,6 +230,9 @@ body.fab-off .fab { transform: scale(0); }
 .np-lyrics .lmsg { text-align: center; color: var(--mute); margin-top: 20%; }
 .np-lyrics .lsrc { color: var(--mute); font-size: 12px; margin-top: 24px; }
 .np-stage.lyr .art.xl { opacity: 0; pointer-events: none; }
+.np-card { display: flex; flex-direction: column; }
+.np-tiles { display: none; }
+#np.radio .np-tiles { display: none !important; }
 .np-meta { display: flex; align-items: center; gap: 8px; padding: 4px 22px 0; }
 .np-tt { flex: 1; min-width: 0; }
 .np-tt h2 { margin: 0; font-size: 22px; letter-spacing: -.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -255,7 +258,7 @@ body.fab-off .fab { transform: scale(0); }
   #np { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: auto 1fr auto auto auto auto 1fr; }
   #np .np-head { grid-column: 1 / -1; }
   #np .np-stage { grid-row: 2 / 8; }
-  #np .np-meta { grid-column: 2; grid-row: 3; } #np .np-seek { grid-column: 2; grid-row: 4; }
+  #np .np-card { grid-column: 2; grid-row: 3 / 5; }
   #np .np-ctl { grid-column: 2; grid-row: 5; } #np .np-tools { grid-column: 2; grid-row: 6; }
 }
 
@@ -355,3 +358,38 @@ input[type=range]::-moz-range-progress { height: 6px; border-radius: 3px; backgr
 
 .more { display: block; margin: 14px auto; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* ===== 1.2.0: music on the phone + output device ===== */
+.row .t2 .ic.src { display: inline-block; width: 13px; height: 13px; vertical-align: -2px; margin-right: 4px; opacity: .8; }
+.btn.sm { min-height: 36px; padding: 0 14px; font-size: 14px; flex: none; }
+.btn.sm .ic { width: 18px; height: 18px; }
+.srow .sic { width: 40px; height: 40px; flex: none; display: grid; place-items: center; border-radius: 14px; background: var(--surface); color: var(--mute); }
+.srow .sic .ic { width: 22px; height: 22px; }
+.phoneset { padding: 0 12px; }
+.phoneset .menu { margin: 0 -12px; }
+.phero { width: 72px; height: 72px; margin: 4px auto 10px; border-radius: 24px; display: grid; place-items: center;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 45%, transparent), color-mix(in srgb, var(--accent2) 30%, transparent)); }
+.phero .ic { width: 36px; height: 36px; }
+
+/* output pill under the Now Playing controls */
+.np-outrow { display: flex; justify-content: center; padding: 2px 16px 2px; min-height: 0; }
+.outpill { display: inline-flex; align-items: center; gap: 7px; max-width: min(100%, 340px); height: 32px; padding: 0 14px 0 11px; border-radius: 16px;
+  font-size: 13px; font-weight: 600; color: var(--text); background: rgba(255, 255, 255, .10); border: 1px solid rgba(255, 255, 255, .16);
+  backdrop-filter: blur(18px) saturate(1.4); -webkit-backdrop-filter: blur(18px) saturate(1.4); cursor: pointer; transition: transform .12s, background .2s; }
+.outpill[hidden] { display: none; }
+.outpill:active { transform: scale(.96); }
+.outpill .ic { width: 17px; height: 17px; flex: none; color: var(--accent); }
+.outpill span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.outpill.static { cursor: default; }
+.outpill[data-type="speaker"] .ic { color: var(--mute); }
+#np.radio .np-outrow { margin-bottom: 18px; }
+
+/* mini player: "Artist · (bt) Galaxy Buds2 Pro" */
+.mtxt .msub { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.mtxt .msub > #mSub { flex: 0 1 auto; min-width: 0; }
+#mOut { flex: 0 1 auto; max-width: 55%; display: inline-flex; align-items: center; gap: 3px; color: var(--accent); font-size: 12px; font-weight: 600; }
+#mOut[hidden] { display: none; }
+#mOut .ic { width: 13px; height: 13px; flex: none; }
+#mOut em { font-style: normal; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#mOut::before { content: '·'; color: var(--mute); margin-right: 3px; font-weight: 400; }
+@media (min-width: 900px) { #np .np-outrow { grid-column: 2; grid-row: 7; align-self: start; } }
